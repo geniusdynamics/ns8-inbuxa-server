@@ -7,6 +7,8 @@
     "host": {"type": "string"},
     "mail_domain": {"type": "string"},
     "hostname": {"type": "string"},
+    "cluster_role": {"enum": ["all", "front", "mta", "core"]},
+    "cluster_profile_staged": {"type": "boolean"},
     "http2https": {"type": "boolean"},
     "lets_encrypt": {"type": "boolean"},
     "admin_url": {"type": "string"},

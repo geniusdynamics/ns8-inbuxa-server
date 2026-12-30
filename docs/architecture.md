@@ -1,5 +1,8 @@
 # Runtime and provider boundaries
 
+For the shared PostgreSQL, NATS and blob-store topology, see
+[cluster mode](cluster.md). The lifecycle below describes standalone.
+
 The module reserves two host TCP ports. The first is published only on
 loopback and is the backend of the Traefik route. The second is available only
 while the module bootstraps or applies registry settings. At that point the
@@ -13,9 +16,8 @@ The settings file contains only public settings. Credentials live under
 `state/private` and are mounted into the Inbuxa process with Podman secrets.
 Registry file references let Inbuxa read its LDAP bind password, outbound
 relay password and optional mail certificate without storing those values in
-its registry. The container entrypoint reads the bootstrap and Webmail
-credentials from their mounts because this pinned image reads those two
-values from process environment variables.
+its registry. Inbuxa 27.1 reads the bootstrap and Webmail credentials
+directly from the files named by its `_FILE` environment variables.
 
 Traffic from clients reaches the Inbuxa HTTP listener through Traefik.
 Source-preserving rootless networking is required for the port-25 SMTP

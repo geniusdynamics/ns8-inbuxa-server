@@ -17,6 +17,18 @@
         <cv-form v-if="form" @submit.prevent="save">
           <fieldset :disabled="busy">
             <legend>{{ $t("settings.server") }}</legend>
+            <template v-if="clusterProfileStaged">
+              <p>{{ $t("settings.cluster_profile_note") }}</p>
+              <cv-select
+                v-model="form.cluster_role"
+                :label="$t('settings.cluster_role')"
+                :invalid-message="fieldErrors.cluster_role"
+              >
+                <cv-select-option v-for="role in ['all', 'front', 'mta', 'core']" :key="role" :value="role">
+                  {{ $t(`settings.cluster_role_${role}`) }}
+                </cv-select-option>
+              </cv-select>
+            </template>
             <NsTextInput
               v-for="field in serverFields"
               :key="field"
@@ -209,6 +221,7 @@ export default {
     return {
       form: null,
       adminLink: "",
+      clusterProfileStaged: false,
       busy: false,
       error: "",
       fieldErrors: {},
@@ -291,6 +304,7 @@ export default {
         finish();
         const {
           configured,
+          cluster_profile_staged: clusterProfileStaged,
           oidc_providers: providers,
           has_smarthost_password: hasRelayPassword,
           has_webmail_client_secret: webmailSecret,
@@ -298,6 +312,7 @@ export default {
           ...form
         } = result.output;
         this.form = form;
+        this.clusterProfileStaged = clusterProfileStaged;
         this.providers = providers;
         this.hasRelayPassword = hasRelayPassword;
         this.hasWebmailSecret = webmailSecret;

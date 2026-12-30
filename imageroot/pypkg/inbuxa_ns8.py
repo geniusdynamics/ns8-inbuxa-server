@@ -127,6 +127,13 @@ def local_ports():
 
 def check_settings(settings, *, source="", source_ports=()):
     errors = validate(settings, local_ports())
+    staged = (STATE / "cluster.json").exists()
+    role = settings.get("cluster_role", "all")
+    previous = read_json(SETTINGS, {})
+    if (not staged and role != "all"
+            or staged and bool(previous) and (role == "core") != (previous.get("cluster_role") == "core")
+            or role == "core" and (enabled_ports(settings) or settings["features"]["jmap"])):
+        errors.append({"parameter": "cluster_role", "error": "invalid_cluster_role"})
     if errors:
         return errors
     routes = agent.tasks.run(
@@ -135,7 +142,7 @@ def check_settings(settings, *, source="", source_ports=()):
     )
     if routes["exit_code"]:
         raise InbuxaError("Cannot check which hostnames are already configured in Traefik")
-    if any((route.get("host") or "").lower() == settings["host"]
+    if role != "core" and any((route.get("host") or "").lower() == settings["host"]
            and route["instance"] not in (os.environ["MODULE_ID"], source) for route in routes["output"]):
         errors.append({"parameter": "host", "error": "domain_already_used_in_traefik"})
     taken = ports_taken_on_node(source)
@@ -267,7 +274,7 @@ def smarthost(settings):
     return relay
 
 
-def render(settings, phase, mounts, *, cluster_password=False):
+def render(settings, phase, mounts, *, cluster_password=False, cluster_runtime=False):
     public, maintenance = local_ports()
     network, host_loopback = rootless_network()
     published = [f"127.0.0.1:{public if phase == 'normal' else maintenance}:8080"]
@@ -292,6 +299,12 @@ def render(settings, phase, mounts, *, cluster_password=False):
     mounts = (*mounts, "webmail")
     entrypoint = Path(__file__).resolve().parent.parent / "bin/inbuxa-entrypoint"
     options = [f"--volume={entrypoint}:/run/inbuxa-entrypoint:ro,z"]
+    if cluster_runtime:
+        from inbuxa_cluster import ROLES
+        from inbuxa_cluster_ns8 import CONFIG_SECRET, mount, member
+        env.update(INBUXA_HOSTNAME=f"ns8-{member()}", INBUXA_ROLE=ROLES[settings["cluster_role"]],
+                   INBUXA_CONFIG_PATH="/run/secrets/cluster-store")
+        options.append(mount(CONFIG_SECRET))
     for name in mounts:
         source = PRIVATE / ("cluster-relay" if name == "relay" and cluster_password else name)
         command("podman", "secret", "create", "--replace", f"inbuxa-{name}", str(source))
@@ -352,6 +365,11 @@ def relay_accepts(vpn_address, hostname):
 
 
 def configure(settings, *, recovering=False, route=True, keep_offline=False):
+    if (STATE / "cluster.json").exists():
+        from inbuxa_cluster_ns8 import configure as configure_cluster
+        return configure_cluster(settings, route=route)
+    if os.environ.get("INBUXA_DEPLOYMENT") == "cluster":
+        raise InbuxaError("Restore the protected Inbuxa cluster profile before starting")
     create()
     network, address = vpn()
     mesh = ""
@@ -444,6 +462,7 @@ def configure(settings, *, recovering=False, route=True, keep_offline=False):
 def configuration():
     settings = merge(read_json(SETTINGS, {}))
     return {**settings, "configured": bool(settings["host"]) and not PENDING_RESTORE.exists(),
+            "cluster_profile_staged": (STATE / "cluster.json").exists(),
             "has_webmail_client_secret": (PRIVATE / "webmail").is_file(),
             "has_smarthost_password": (PRIVATE / "relay").is_file(),
             "has_mail_certificate": (PRIVATE / "mail-key.pem").is_file(),
@@ -502,6 +521,10 @@ def finish_restore():
 
 
 def apply_saved(*, restore=None, clone=False, route=True):
+    if (restore is not None or clone) and (
+            (STATE / "cluster.json").exists() or os.environ.get("INBUXA_DEPLOYMENT") == "cluster"
+            or (restore or {}).get("environment", {}).get("INBUXA_DEPLOYMENT") == "cluster"):
+        raise InbuxaError("Restore Inbuxa cluster data with the PostgreSQL and blob provider runbook")
     saved = read_json(SETTINGS)
     if not saved:
         return
@@ -543,11 +566,13 @@ def apply_saved(*, restore=None, clone=False, route=True):
 
 
 def destroy():
+    from inbuxa_cluster_ns8 import FILE_NAMES, TIMER
+    systemctl("disable", "--now", TIMER, check=False)
     systemctl("disable", "--now", RESTORE_TIMER, check=False)
     systemctl("disable", "--now", UNITS[0], check=False)
     systemctl("stop", *UNITS, check=False)
     announce()
     agent.remove_public_service(os.environ["MODULE_ID"])
     agent.bind_user_domains([])
-    for name in POD_SECRETS:
+    for name in (*POD_SECRETS, *FILE_NAMES):
         command("podman", "secret", "rm", f"inbuxa-{name}", check=False, stderr=subprocess.DEVNULL)

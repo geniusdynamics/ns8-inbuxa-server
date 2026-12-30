@@ -25,6 +25,13 @@
     "configure": "Configure"
   },
   "settings": {
+    "cluster_profile_note": "This instance uses a shared cluster. Manage shared listeners, domains, and sign-in policy in Inbuxa Admin.",
+    "cluster_role": "Cluster role",
+    "cluster_role_all": "All tasks",
+    "cluster_role_front": "Front-end protocols",
+    "cluster_role_mta": "Mail transfer",
+    "cluster_role_core": "Core tasks",
+    "invalid_cluster_role": "Core members cannot publish mail ports or JMAP. To change between core and a public role, add a replacement member.",
     "title": "Settings",
     "configure_instance": "Configure {instance}",
     "save": "Save",

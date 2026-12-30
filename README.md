@@ -2,7 +2,9 @@
 
 Inbuxa provides mail, calendars, contacts and files through JMAP, DAV and
 optional mail listeners. This rootless module requires NS8 core 3.20.1 or newer
-and runs one pinned Inbuxa container with an embedded RocksDB store.
+and runs the pinned Inbuxa 27.1 RC. Standalone uses embedded RocksDB.
+For a shared PostgreSQL, NATS, and SQL or S3 deployment, see the
+[cluster setup and migration guide](docs/cluster.md).
 
 ## Install and configure
 

@@ -1,0 +1,10 @@
+[Unit]
+Description=Check the Inbuxa PostgreSQL endpoint
+
+[Timer]
+OnActiveSec=1min
+OnUnitInactiveSec=1min
+Unit=inbuxa-cluster.service
+
+[Install]
+WantedBy=timers.target
