@@ -212,8 +212,10 @@ change.** Take and verify the normal NS8 snapshot. Drain traffic and stop the
 standalone instance, preserving its volumes, configuration, and all
 credentials. With the pinned RC, run `inbuxa --export /transfer --config
 /etc/inbuxa/config.json` in a one-shot container using the standalone
-config/data volumes and a protected writable transfer volume. Preserve
-the export manifest. Provision a separate, empty PostgreSQL database;
+config/data volumes and a protected writable transfer volume. Verify that
+`/transfer/export.json` exists and that `/transfer/export.unfinished` does
+not. Transfer the whole directory, preserving the manifest and file
+permissions. Provision a separate, empty PostgreSQL database;
 stage a fresh initializer with SQL blobs and use `inbuxa-cluster
 reserve-import` instead of saving Settings. It prepares the protected
 `inbuxa-cluster-store` and PostgreSQL password Podman secrets without
@@ -233,8 +235,11 @@ NATS `Coordinator` and create the `ns8-front`, `ns8-mta`, and `ns8-core`
 roles (or start the first member with All). Stop the temporary server.
 `inbuxa-cluster finish-import` checks the shared dependencies and marks
 the reserved store ready; then save the initializer's Settings and add
-peers. Keep the migrated deployment on SQL blobs. A subsequent blob
-move needs a separately rehearsed migration and profile transition.
+peers. Inbuxa rebuilds the search index after import. Check messages
+by listing the mailbox and downloading attachments; a subject search
+can miss imported mail until indexing finishes on a member that runs
+background tasks. Keep the migrated deployment on SQL blobs. A subsequent
+blob move needs a separately rehearsed migration and profile transition.
 
 For cutover, switch DNS/ingress only after verifying authentication, mail
 protocols, client redirects and a new message on more than one member.
