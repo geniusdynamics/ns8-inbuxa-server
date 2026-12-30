@@ -33,7 +33,8 @@ class ClusterTest(unittest.TestCase):
         self.assertEqual(blob_config(PROFILE), {"@type": "Default"})
 
     def test_discovery_prefers_local_vpn_and_ignores_other_clusters_and_ro_ports(self):
-        endpoint = {"cluster_id": "postgresql19c1", "ha_mode": "cluster", "node": "1",
+        endpoint = {"cluster_id": "postgresql19c1", "module_id": "postgresql19c1",
+                    "ha_mode": "cluster", "node": "1",
                     "tls": "false", "host": "10.5.4.1", "port": "15432", "ro_port": "15433"}
         records = [endpoint, {**endpoint, "host": "10.5.4.2", "node": "2"},
                    {**endpoint, "host": "192.0.2.1", "node": "2"},

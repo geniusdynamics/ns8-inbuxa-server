@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 
+import os
+
 from inbuxa_ns8 import STATE, UNITS, InbuxaError, locked, systemctl, write_private
 
 with locked():
-    if (STATE / "cluster.json").exists():
+    if (STATE / "cluster.json").exists() or os.environ.get("INBUXA_DEPLOYMENT") == "cluster":
         raise InbuxaError("Back up Inbuxa cluster data using the PostgreSQL and blob provider runbook")
     active = systemctl("is-active", "--quiet", UNITS[0], check=False).returncode == 0
     write_private(STATE / "resume-after-backup", "running" if active else "stopped")

@@ -14,7 +14,6 @@ from inbuxa_registry import file_reference
 from inbuxa_settings import LISTENERS
 
 
-SUBJECT = "stwt.agora"
 SEED_LISTENERS = "smtp=off,submissions=off,imaps=off,pop3s=off,sieve=off,https=off,http=8080"
 ROLES = {"all": "", "front": "ns8-front", "mta": "ns8-mta", "core": "ns8-core"}
 PRIVATE_FILES = ("pg-password", "nats-password", "s3-access-key", "s3-secret-key", "seed-admin")
@@ -76,7 +75,8 @@ def vpn_endpoint(record, network):
 
 def postgres_endpoints(records, profile, network, node):
     return list(dict.fromkeys(endpoint for rec in sorted(records, key=lambda rec: rec.get("node") != node)
-                              if rec.get("cluster_id") == profile["postgres_cluster"]
+                              if re.fullmatch(r"postgresql19c[1-9][0-9]*", rec.get("module_id") or "")
+                              and rec.get("cluster_id") == profile["postgres_cluster"]
                               and rec.get("ha_mode") == "cluster" and rec.get("tls") == "false"
                               if (endpoint := vpn_endpoint(rec, network))))
 
@@ -200,11 +200,13 @@ COMMIT;
 
 
 IDENTITY = "SELECT cluster_id || '|' || owner_id || '|' || ready || '|' || profile_id FROM ns8_inbuxa.identity"
-CHECK_IDENTITY = IDENTITY + ";"
+WRITABLE = "NOT pg_is_in_recovery() AND current_setting('transaction_read_only') = 'off'"
+CHECK_IDENTITY = IDENTITY + f" WHERE {WRITABLE};"
 
 
 def membership_sql(member):
     return f"""
 {IDENTITY}
-WHERE EXISTS (SELECT FROM ns8_inbuxa.members WHERE module_uuid = '{member}');
+WHERE {WRITABLE}
+AND EXISTS (SELECT FROM ns8_inbuxa.members WHERE module_uuid = '{member}');
 """

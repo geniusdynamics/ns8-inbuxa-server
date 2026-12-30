@@ -21,7 +21,7 @@ module does not enroll it in a cluster or move its data.
    cluster ID. Do not authorize any unrelated NATS client on the subject.
 3. For S3, provision a dedicated bucket in [NS8 Garage][garage] (or a
    compatible S3 service) and issue bucket-scoped read/write keys. Use a
-   trusted HTTPS endpoint and the provider's region; Inbuxa uses path-style
+   HTTPS endpoint trusted by the image's CA store and the provider's region; Inbuxa uses path-style
    requests. Garage's admin token and `s3-backup-config` are not application
    credentials. For SQL blobs, no second datastore is needed: `BlobStore:
    Default` uses the same PostgreSQL store and the same connection pool.
@@ -68,7 +68,10 @@ their paired Webmail. `seed-admin` is only needed on a fresh initializer
 and is removed after a successful seed. With S3, stage `s3-access-key`
 and `s3-secret-key`. Before publishing TLS mail ports, stage
 `mail-cert.pem` and `mail-key.pem` on all members that use the registry
-certificate. Traefik's certificate is for the HTTPS route; it is not
+certificate. For a cluster initialized without those files, first set a
+default certificate referencing `/run/secrets/mail-cert.pem` and
+`/run/secrets/mail-key.pem` in the shared registry. Traefik's certificate
+is for the HTTPS route; it is not
 automatically copied to mail listeners. Follow the certificate renewal
 procedure for every member that uses the files.
 
@@ -178,13 +181,22 @@ For cluster backups, drain writes and stop every Server member before
 taking a PostgreSQL backup and, if used, a matching Garage snapshot.
 Save the per-member profiles and credentials in the private backup
 system. Record the PostgreSQL cluster identity and W/R endpoints, NS8
-member UUIDs, member roles, and the NATS endpoint/user. A stranded
-member must not restart against a partially restored database. The NS8
+member UUIDs, member roles, and the NATS endpoint/user. Before restoration
+or a store-layout change, disable the members' systemd units as well, so
+a host reboot cannot restart them against a partially restored database. The NS8
 module dump/restore/clone workflow is for standalone data only; it does
 not back up a shared datastore. For disaster recovery, restore into
-isolated providers first; then restore the recorded member approvals
-and credentials (new NS8 module UUIDs need explicit admission). Repoint
+isolated providers first; restore the recorded membership and cluster
+identity together with the application database. With replacement NS8
+UUIDs, have the DBA verify the original cluster UUID and update
+`ns8_inbuxa.identity.owner_id` and the allowlist in `ns8_inbuxa.members`
+together in a transaction while no Server member is running. Repoint
 traffic only after verifying mail and readiness.
+
+Keep the PostgreSQL cluster ID, NATS module ID and (for S3) the bucket
+name and endpoint stable during recovery. Replacing those provider
+identities changes the profile checked against the database, and requires
+an offline re-enrollment rather than an unattended restore.
 
 For a rolling update, take a coordinated backup and drain/restart one
 member at a time. `--upgrade-plan` on the new image must report no layout

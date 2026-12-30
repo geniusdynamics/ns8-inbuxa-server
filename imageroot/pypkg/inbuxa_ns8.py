@@ -568,6 +568,7 @@ def apply_saved(*, restore=None, clone=False, route=True):
 def destroy():
     from inbuxa_cluster_ns8 import FILE_NAMES, TIMER
     systemctl("disable", "--now", TIMER, check=False)
+    systemctl("stop", "inbuxa-cluster.service", check=False)
     systemctl("disable", "--now", RESTORE_TIMER, check=False)
     systemctl("disable", "--now", UNITS[0], check=False)
     systemctl("stop", *UNITS, check=False)

@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import subprocess
 from uuid import UUID
 
@@ -157,6 +158,8 @@ def prepare_import(*, finish=False):
 
 def prepare_runtime():
     if not PROFILE.exists():
+        if os.environ.get("INBUXA_DEPLOYMENT") == "cluster":
+            raise InbuxaError("The protected Inbuxa cluster profile is missing")
         return
     config = profile()
     endpoint, _, _ = pg(config)
@@ -232,7 +235,7 @@ def set_member(action, peer):
     if owner != member() or peer == owner:
         raise InbuxaError("Only the initializer may admit or remove other Inbuxa members")
     with agent.redis_connect() as rdb:
-        installed = any(module.startswith("inbuxa") and value == peer
+        installed = any(re.fullmatch(r"inbuxa[1-9][0-9]*", module) and value == peer
                         for module, value in rdb.hgetall("cluster/module_uuid").items())
     if action in ("approve", "transfer") and not installed:
         raise InbuxaError("Install the Inbuxa peer on NS8 before approving its UUID")
