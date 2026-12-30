@@ -1,0 +1,19 @@
+#!/usr/bin/env python3
+
+import json
+import sys
+
+from inbuxa_jmap import InbuxaError
+from inbuxa_ns8 import SETTINGS, configure, locked, pairing_config, read_json
+from inbuxa_settings import merge, origin_ok
+
+with locked():
+    requested = json.load(sys.stdin)["webmail_url"]
+    settings = merge(read_json(SETTINGS, {}))
+    if not settings["host"] or not origin_ok(requested):
+        raise InbuxaError("Configure an HTTPS Webmail origin on a configured server")
+    if settings["webmail_url"] != requested:
+        raise InbuxaError("Approve the Webmail origin in Inbuxa Server settings before pairing")
+    if not pairing_config(settings)["has_webmail_client_secret"]:
+        configure(settings, route=False)
+    json.dump(pairing_config(settings), sys.stdout)

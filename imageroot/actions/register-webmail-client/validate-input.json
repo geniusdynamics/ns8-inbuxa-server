@@ -1,0 +1,8 @@
+{
+  "type": "object",
+  "required": ["webmail_url"],
+  "additionalProperties": false,
+  "properties": {
+    "webmail_url": {"type": "string", "maxLength": 300}
+  }
+}

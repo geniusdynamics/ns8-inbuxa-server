@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+
+# The pinned image reads environment variables, not their _FILE variants.
+# Import the mounted files inside the container, never in Podman argv/config.
+if [ -n "${INBUXA_RECOVERY_ADMIN_FILE:-}" ]; then
+    INBUXA_RECOVERY_ADMIN=$(cat "$INBUXA_RECOVERY_ADMIN_FILE")
+    export INBUXA_RECOVERY_ADMIN
+fi
+INBUXA_WEBMAIL_CLIENT_SECRET=$(cat "$INBUXA_WEBMAIL_CLIENT_SECRET_FILE")
+export INBUXA_WEBMAIL_CLIENT_SECRET
+exec /usr/local/bin/inbuxa --config /etc/inbuxa/config.json

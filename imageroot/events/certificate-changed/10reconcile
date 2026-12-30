@@ -1,0 +1,15 @@
+#!/usr/bin/env python3
+
+import json
+import sys
+
+import agent
+from inbuxa_ns8 import SETTINGS, read_json
+
+event = json.load(sys.stdin)
+hostname = read_json(SETTINGS, {}).get("hostname")
+if hostname and agent.certificate_event_matches(event, hostname):
+    # Traefik serves the renewed HTTPS certificate itself. Its get-certificate
+    # task includes the private key in Redis output, so SMTP keys are local.
+    print("Inbuxa HTTPS uses the Traefik certificate; refresh any local mail certificate separately",
+          file=sys.stderr)

@@ -1,0 +1,92 @@
+*** Settings ***
+Library    SSHLibrary
+
+*** Variables ***
+${TEST_HOST}    inbuxa.ns8-ci.test
+${TEST_DOMAIN}    ns8-ci.test
+${BACKUP_REPO}    inbuxa-ci
+
+*** Test Cases ***
+Install Inbuxa Server
+    ${output} =    Run    add-module ${IMAGE_URL} 1
+    ${result} =    Evaluate    ast.literal_eval($output)    modules=ast
+    Set Suite Variable    ${module_id}    ${result}[module_id]
+
+Configure The Server And Check Health
+    Run    api-cli run module/${module_id}/configure-module --data '{"host":"${TEST_HOST}","hostname":"${TEST_HOST}","mail_domain":"${TEST_DOMAIN}","http2https":false}'
+    Wait Until Keyword Succeeds    1 min    3 sec    Check Health
+    Run    curl -fsS -H 'Host: ${TEST_HOST}' http://127.0.0.1/healthz/ready
+    ${domains} =    Run    api-cli run module/${module_id}/list-domains --data '{}'
+    Should Contain    ${domains}    ${TEST_DOMAIN}
+    ${record} =    Run    redis-cli HGET module/${module_id}/srv/http/jmap url
+    Should Be Equal    ${record}    http://${TEST_HOST}
+
+Reconfigure Features And Reject Conflicting Ports
+    ${output}    ${rc} =    Execute Command
+    ...    api-cli run module/${module_id}/configure-module --data '{"features":{"smtp":true,"imap":true},"mail_ports":{"smtp":25250,"imaps":25250}}'
+    ...    return_rc=True
+    Should Not Be Equal As Integers    ${rc}    0
+    Run    api-cli run module/${module_id}/configure-module --data '{"disable_caldav":true,"features":{"jmap":false}}'
+    ${output} =    Run    api-cli run module/${module_id}/get-configuration --data '{}'
+    ${config} =    Parse JSON    ${output}
+    Should Be True    $config['disable_caldav']
+    Should Not Be True    $config['features']['jmap']
+    ${record} =    Run    redis-cli EXISTS module/${module_id}/srv/http/jmap
+    Should Be Equal    ${record}    0
+    Run    api-cli run module/${module_id}/configure-module --data '{"features":{"jmap":true}}'
+    Wait Until Keyword Succeeds    1 min    3 sec    Check Health
+
+Verify Secrets Stay In Protected Files
+    ${output} =    Run    api-cli run module/${module_id}/get-configuration --data '{}'
+    ${config} =    Parse JSON    ${output}
+    Should Be True    $config['has_webmail_client_secret']
+    Should Not Contain    ${config}    webmail_client_secret
+    Should Not Contain    ${config}[smarthost]    password
+    Run    runagent -m ${module_id} sh -c 'test "$(stat -c %a private/webmail)" = 600'
+    Run    runagent -m ${module_id} sh -c 'test "$(stat -c %a private/admin.json)" = 600'
+    Run    runagent -m ${module_id} sh -c 'test "$(stat -c %a private/maintenance.json)" = 600'
+    Run    runagent -m ${module_id} sh -c 'test ! -e private/bootstrap && ! grep -q INBUXA_HTTP_BASIC_AUTH inbuxa.env'
+
+Back Up Remove And Restore Inbuxa
+    ${uuid} =    Run    runagent -m ${module_id} sh -c 'printf "%s" "$MODULE_UUID"'
+    ${path} =    Set Variable    inbuxa/${uuid}
+    ${endpoints} =    Run    api-cli run cluster/list-cluster-backup-endpoints
+    ${endpoint} =    Evaluate    json.loads($endpoints)["endpoints"][0]["url"]    modules=json
+    ${repo} =    Run
+    ...    api-cli run cluster/add-backup-repository --data '{"name":"${BACKUP_REPO}","provider":"cluster","url":"${endpoint}","password":"","parameters":{}}'
+    ${repo} =    Parse JSON    ${repo}
+    ${job} =    Run
+    ...    api-cli run cluster/add-backup --data '{"name":"inbuxa-ci","repository":"${repo}[id]","schedule":"daily","retention":1,"instances":["${module_id}"],"enabled":true}'
+    ${backup_id} =    Evaluate    int($job)
+    Run    api-cli run cluster/run-backup --data '{"id":${backup_id}}'
+    Wait Until Keyword Succeeds    2 min    5 sec    Check Health
+    ${restored} =    Run
+    ...    api-cli run cluster/restore-module --data '{"repository":"${repo}[id]","path":"${path}","snapshot":"","node":1,"replace":true}'
+    ${restored} =    Parse JSON    ${restored}
+    Set Suite Variable    ${module_id}    ${restored}[module_id]
+    Wait Until Keyword Succeeds    2 min    5 sec    Check Health
+    ${output} =    Run    api-cli run module/${module_id}/get-configuration --data '{}'
+    ${config} =    Parse JSON    ${output}
+    Should Be Equal    ${config}[mail_domain]    ${TEST_DOMAIN}
+    Should Not Be True    $config['lets_encrypt']
+
+Remove Inbuxa Server
+    Run    remove-module --no-preserve ${module_id}
+    ${record} =    Run    redis-cli EXISTS module/${module_id}/srv/http/jmap
+    Should Be Equal    ${record}    0
+
+*** Keywords ***
+Run
+    [Arguments]    ${command}
+    ${output}    ${error}    ${rc} =    Execute Command    ${command}    return_rc=True    return_stderr=True
+    Should Be Equal As Integers    ${rc}    0    ${error}
+    RETURN    ${output}
+
+Parse JSON
+    [Arguments]    ${output}
+    ${result} =    Evaluate    json.loads($output)    modules=json
+    RETURN    ${result}
+
+Check Health
+    Run    runagent -m ${module_id} sh -c 'curl -fsS "http://127.0.0.1:$TCP_PORT/healthz/live"'
+    Run    runagent -m ${module_id} sh -c 'curl -fsS "http://127.0.0.1:$TCP_PORT/healthz/ready"'

@@ -1,0 +1,8 @@
+- /state/private/bootstrap
+- /state/private/ldap
+- /state/private/cluster-relay
+- /state/inbuxa.env
+- /state/inbuxa-ports.env
+- /state/discovery.json
+- /state/inbuxa.lock
+- /state/resume-after-backup

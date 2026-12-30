@@ -1,0 +1,9 @@
+#!/usr/bin/env python3
+
+import json
+import sys
+
+from inbuxa_ns8 import SETTINGS, pairing_config, read_json
+from inbuxa_settings import merge
+
+json.dump(pairing_config(merge(read_json(SETTINGS, {}))), sys.stdout)

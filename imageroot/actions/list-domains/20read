@@ -1,0 +1,10 @@
+#!/usr/bin/env python3
+
+import json
+import sys
+
+from inbuxa_ns8 import SETTINGS, STATE, read_json
+
+settings = read_json(SETTINGS, {})
+domains = read_json(STATE / "discovery.json", [settings["mail_domain"]] if settings.get("mail_domain") else [])
+json.dump([{"domain": domain, "addusers": True} for domain in domains], sys.stdout)

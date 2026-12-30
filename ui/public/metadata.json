@@ -1,19 +1,14 @@
 {
-  "name": "kickstart",
+  "name": "Inbuxa Server",
   "description": {
-    "en": "My kickstart module"
+    "en": "Mail, calendars, contacts and files with JMAP, SMTP and optional legacy mail protocols."
   },
-  "categories": [],
-  "authors": [
-    {
-      "name": "Name Surname",
-      "email": "author@yourmail.org"
-    }
-  ],
+  "categories": ["communication"],
+  "authors": [{"name": "Genius Dynamics", "email": "info@genius.ke"}],
   "docs": {
-    "documentation_url": "https://docs.kickstart.com/",
-    "bug_url": "https://github.com/NethServer/dev",
-    "code_url": "https://github.com/author/ns8-kickstart"
+    "documentation_url": "https://github.com/geniusdynamics/ns8-inbuxa-server#readme",
+    "bug_url": "https://github.com/geniusdynamics/ns8-inbuxa-server/issues",
+    "code_url": "https://github.com/geniusdynamics/ns8-inbuxa-server"
   },
-  "source": "ghcr.io/nethserver/kickstart"
+  "source": "ghcr.io/geniusdynamics/inbuxa"
 }

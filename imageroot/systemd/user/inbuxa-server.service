@@ -1,0 +1,25 @@
+[Unit]
+Description=Inbuxa Server
+BindsTo=inbuxa.service
+PartOf=inbuxa.service
+After=inbuxa.service
+
+[Service]
+Environment=PODMAN_SYSTEMD_UNIT=%n
+EnvironmentFile=-%S/state/environment
+EnvironmentFile=%S/state/inbuxa-ports.env
+Type=forking
+PIDFile=%t/inbuxa-server.pid
+Restart=on-failure
+TimeoutStopSec=70
+ExecStartPre=/bin/rm -f %t/inbuxa-server.pid %t/inbuxa-server.cid
+ExecStart=/usr/bin/podman run --detach --replace --name inbuxa-server \
+    --conmon-pidfile %t/inbuxa-server.pid --cidfile %t/inbuxa-server.cid \
+    --cgroups=no-conmon --pod-id-file %t/inbuxa.pod-id \
+    --ulimit nofile=65536:65536 \
+    --volume inbuxa-config:/etc/inbuxa:Z --volume inbuxa-data:/var/lib/inbuxa:Z \
+    --env-file=%S/state/inbuxa.env $INBUXA_MOUNTS \
+    --health-cmd="curl -fsS http://127.0.0.1:8080/healthz/live" \
+    --entrypoint=/bin/sh ${INBUXA_SERVER_IMAGE} /run/inbuxa-entrypoint
+ExecStop=/usr/bin/podman stop --ignore --cidfile %t/inbuxa-server.cid -t 30
+ExecStopPost=/usr/bin/podman rm --ignore -f --cidfile %t/inbuxa-server.cid
