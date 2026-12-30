@@ -1,0 +1,6 @@
+[Unit]
+Description=Activate the restored Inbuxa Server after its predecessor stops
+
+[Service]
+Type=oneshot
+ExecStart=runagent inbuxa-finish-restore

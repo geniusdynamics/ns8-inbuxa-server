@@ -105,7 +105,11 @@ credentials that must survive a restore, so protect the backup repository.
 Restore keeps the configured host but disables automatic Let's Encrypt
 issuance until DNS is ready. If the bound account domain is unavailable, a
 restore can start with local authentication; reapply settings when the
-domain returns. A clone copies server data but starts unconfigured: approve
+domain returns. In a same-node replacement, the restored instance prepares
+its datastore and waits for NS8 to remove the original instance before
+rechecking and reclaiming its hostname and mail ports. Check the restored
+instance's status after the restore task completes. A clone copies server
+data but starts unconfigured: approve
 a new public host, mail ports and OAuth origins before starting it.
 
 Remove the instance through the Software Center. For diagnostics inspect

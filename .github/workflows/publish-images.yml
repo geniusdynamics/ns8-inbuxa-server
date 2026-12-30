@@ -1,4 +1,4 @@
-name: "Publish images"
+name: "Build and test Inbuxa"
 
 on:
   push:

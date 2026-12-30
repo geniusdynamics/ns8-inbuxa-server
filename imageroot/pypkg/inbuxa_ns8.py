@@ -29,6 +29,8 @@ PRIVATE = STATE / "private"
 SETTINGS = STATE / "settings.json"
 ADMIN = PRIVATE / "admin.json"
 MAINTENANCE = PRIVATE / "maintenance.json"
+PENDING_RESTORE = STATE / "pending-restore.json"
+RESTORE_TIMER = "inbuxa-finish-restore.timer"
 POD_SECRETS = ("bootstrap", "webmail", "ldap", "relay", "mail-cert.pem", "mail-key.pem")
 SERVICES = {"http/jmap": "jmap-changed", "tcp/submission": "submission-changed"}
 MAIL_MODULE_IMAGES = {
@@ -81,11 +83,11 @@ def create():
             write_private(path, value)
 
 
-def ports_taken_on_node():
+def ports_taken_on_node(source=""):
     assigned = set()
     with agent.redis_connect(use_replica=True) as rdb:
         for module_id, node_id in rdb.hgetall("cluster/module_node").items():
-            if node_id != os.environ["NODE_ID"] or module_id == os.environ["MODULE_ID"]:
+            if node_id != os.environ["NODE_ID"] or module_id in (os.environ["MODULE_ID"], source):
                 continue
             env = rdb.hgetall(f"module/{module_id}/environment")
             image = env.get("IMAGE_URL", "").rsplit("/", 1)[-1].split(":")[0].split("@")[0]
@@ -123,7 +125,7 @@ def local_ports():
     return public, maintenance
 
 
-def check_settings(settings):
+def check_settings(settings, *, source="", source_ports=()):
     errors = validate(settings, local_ports())
     if errors:
         return errors
@@ -134,15 +136,15 @@ def check_settings(settings):
     if routes["exit_code"]:
         raise InbuxaError("Cannot check which hostnames are already configured in Traefik")
     if any((route.get("host") or "").lower() == settings["host"]
-           and route["instance"] != os.environ["MODULE_ID"] for route in routes["output"]):
+           and route["instance"] not in (os.environ["MODULE_ID"], source) for route in routes["output"]):
         errors.append({"parameter": "host", "error": "domain_already_used_in_traefik"})
-    taken = ports_taken_on_node()
+    taken = ports_taken_on_node(source)
     # Use the last applied host ports, not a requested configuration snapshot.
     active = systemctl("is-active", "--quiet", UNITS[0], check=False).returncode == 0
     previous = {int(port) for port in os.environ.get("INBUXA_MAIL_PORTS", "").split(",")
                 if port.isdecimal()} if active else set()
     for name, port in enabled_ports(settings).items():
-        if port in taken or (port not in previous and port_in_use(port)):
+        if port in taken or (port not in previous and port not in source_ports and port_in_use(port)):
             errors.append({"parameter": f"mail_ports.{name}", "error": "port_in_use"})
     return errors
 
@@ -218,8 +220,9 @@ def directory(settings, *, recovering):
             "bindSecret": registry.file_reference("ldap"), "bindAuthentication": True,
             "filterLogin": f"(&(objectClass={user_class}){login})",
             "filterMailbox": f"(|(&(objectClass={user_class})(mail=?))(&(objectClass={group_class})(mail=?)))",
-            "attrClass": "objectClass", "attrDescription": "cn", "attrEmail": "mail",
-            "attrMemberOf": "memberOf", "groupClass": group_class,
+            "attrClass": {"objectClass": True}, "attrDescription": {"cn": True},
+            "attrEmail": {"mail": True}, "attrMemberOf": {"memberOf": True},
+            "groupClass": group_class,
         }, ("ldap",)
     except Exception:
         if not recovering:
@@ -348,7 +351,7 @@ def relay_accepts(vpn_address, hostname):
         return False
 
 
-def configure(settings, *, recovering=False, route=True):
+def configure(settings, *, recovering=False, route=True, keep_offline=False):
     create()
     network, address = vpn()
     mesh = ""
@@ -399,6 +402,11 @@ def configure(settings, *, recovering=False, route=True):
         if certificate:
             registry.mail_certificate(client)
         domains = sorted(obj["name"] for obj in client.objects("Domain"))
+        if keep_offline:
+            systemctl("stop", *UNITS)
+            write_private(SETTINGS, json.dumps(settings))
+            write_private(STATE / "discovery.json", json.dumps(domains))
+            return
         start(settings, "normal", mounts, **kwargs)
         if mesh and not relay_accepts(address, settings["hostname"]):
             print("Port 25 did not accept a cluster SMTP relay probe; it will not be advertised",
@@ -435,7 +443,7 @@ def configure(settings, *, recovering=False, route=True):
 
 def configuration():
     settings = merge(read_json(SETTINGS, {}))
-    return {**settings, "configured": bool(settings["host"]),
+    return {**settings, "configured": bool(settings["host"]) and not PENDING_RESTORE.exists(),
             "has_webmail_client_secret": (PRIVATE / "webmail").is_file(),
             "has_smarthost_password": (PRIVATE / "relay").is_file(),
             "has_mail_certificate": (PRIVATE / "mail-key.pem").is_file(),
@@ -451,7 +459,49 @@ def pairing_config(settings):
     }
 
 
-def apply_saved(*, restore=False, clone=False, route=True):
+def replacement_source(request):
+    """Identify a same-node predecessor verified by the cluster's UUID index."""
+    if not request.get("replace"):
+        return "", ()
+    original = request["environment"]
+    uuid = original.get("MODULE_UUID")
+    if not uuid or uuid != os.environ["MODULE_UUID"]:
+        return "", ()
+    with agent.redis_connect() as rdb:
+        modules = rdb.hgetall("cluster/module_uuid")
+        nodes = rdb.hgetall("cluster/module_node")
+        sources = [module for module, value in modules.items()
+                   if value == uuid and module != os.environ["MODULE_ID"]
+                   and nodes.get(module) == os.environ["NODE_ID"]]
+        if not sources:
+            return "", ()
+        if len(sources) != 1:
+            raise InbuxaError("Cannot identify a unique same-node replacement source")
+        source = sources[0]
+        ports = rdb.hget(f"module/{source}/environment", "INBUXA_MAIL_PORTS") or ""
+        return source, {int(port) for port in ports.split(",") if port.isdecimal()}
+
+
+def finish_restore():
+    pending = read_json(PENDING_RESTORE)
+    if not pending:
+        systemctl("disable", "--now", RESTORE_TIMER)
+        return
+    with agent.redis_connect() as rdb:
+        if rdb.hget("cluster/module_uuid", pending["source"]) == pending["uuid"]:
+            return
+    settings = merge(read_json(SETTINGS, {}))
+    if check_settings(settings):
+        # Traefik removes its old route asynchronously. Retry, but never
+        # bypass validation after the predecessor has gone.
+        print("Restored Inbuxa is waiting for its route and mail ports to be free", file=sys.stderr)
+        return
+    configure(settings, recovering=True)
+    PENDING_RESTORE.unlink()
+    systemctl("disable", "--now", RESTORE_TIMER)
+
+
+def apply_saved(*, restore=None, clone=False, route=True):
     saved = read_json(SETTINGS)
     if not saved:
         return
@@ -477,14 +527,23 @@ def apply_saved(*, restore=False, clone=False, route=True):
         return
     if not settings["host"]:
         return
-    if restore:
+    if restore is not None:
         settings["lets_encrypt"] = False
-        if check_settings(settings):
+        source, source_ports = replacement_source(restore)
+        if check_settings(settings, source=source, source_ports=source_ports):
             raise InbuxaError("Restored settings conflict with this node's routes or ports")
+        if source:
+            configure(settings, recovering=True, keep_offline=True)
+            write_private(PENDING_RESTORE, json.dumps({"source": source, "uuid": os.environ["MODULE_UUID"]}))
+            systemctl("enable", "--now", RESTORE_TIMER)
+            return
+    if PENDING_RESTORE.exists():
+        return
     configure(settings, recovering=True, route=route)
 
 
 def destroy():
+    systemctl("disable", "--now", RESTORE_TIMER, check=False)
     systemctl("disable", "--now", UNITS[0], check=False)
     systemctl("stop", *UNITS, check=False)
     announce()

@@ -48,6 +48,9 @@ Verify Secrets Stay In Protected Files
     Run    runagent -m ${module_id} sh -c 'test ! -e private/bootstrap && ! grep -q INBUXA_HTTP_BASIC_AUTH inbuxa.env'
 
 Back Up Remove And Restore Inbuxa
+    Run    api-cli run module/${module_id}/configure-module --data '{"features":{"smtp":true},"mail_ports":{"smtp":25250}}'
+    SMTP Port Should Answer
+    ${source_module} =    Set Variable    ${module_id}
     ${uuid} =    Run    runagent -m ${module_id} sh -c 'printf "%s" "$MODULE_UUID"'
     ${path} =    Set Variable    inbuxa/${uuid}
     ${endpoints} =    Run    api-cli run cluster/list-cluster-backup-endpoints
@@ -64,7 +67,12 @@ Back Up Remove And Restore Inbuxa
     ...    api-cli run cluster/restore-module --data '{"repository":"${repo}[id]","path":"${path}","snapshot":"","node":1,"replace":true}'
     ${restored} =    Parse JSON    ${restored}
     Set Suite Variable    ${module_id}    ${restored}[module_id]
+    Should Not Be Equal    ${module_id}    ${source_module}
     Wait Until Keyword Succeeds    2 min    5 sec    Check Health
+    Wait Until Keyword Succeeds    1 min    3 sec    SMTP Port Should Answer
+    Run    curl -fsS -H 'Host: ${TEST_HOST}' http://127.0.0.1/healthz/ready
+    ${old_uuid} =    Run    redis-cli HGET cluster/module_uuid ${source_module}
+    Should Be Empty    ${old_uuid}
     ${output} =    Run    api-cli run module/${module_id}/get-configuration --data '{}'
     ${config} =    Parse JSON    ${output}
     Should Be Equal    ${config}[mail_domain]    ${TEST_DOMAIN}
@@ -90,3 +98,6 @@ Parse JSON
 Check Health
     Run    runagent -m ${module_id} sh -c 'curl -fsS "http://127.0.0.1:$TCP_PORT/healthz/live"'
     Run    runagent -m ${module_id} sh -c 'curl -fsS "http://127.0.0.1:$TCP_PORT/healthz/ready"'
+
+SMTP Port Should Answer
+    Run    python3 -c 'import socket; s = socket.create_connection(("127.0.0.1", 25250), 5); assert s.recv(128).startswith(b"220")'

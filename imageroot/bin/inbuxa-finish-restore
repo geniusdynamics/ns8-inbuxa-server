@@ -1,0 +1,6 @@
+#!/usr/bin/env python3
+
+from inbuxa_ns8 import finish_restore, locked
+
+with locked():
+    finish_restore()

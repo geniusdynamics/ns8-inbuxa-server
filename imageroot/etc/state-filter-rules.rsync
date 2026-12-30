@@ -6,3 +6,4 @@
 - /state/discovery.json
 - /state/inbuxa.lock
 - /state/resume-after-backup
+- /state/pending-restore.json
