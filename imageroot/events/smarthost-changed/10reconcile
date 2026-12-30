@@ -1,0 +1,7 @@
+#!/usr/bin/env python3
+
+from inbuxa_ns8 import SETTINGS, apply_saved, locked, read_json
+
+with locked():
+    if read_json(SETTINGS, {}).get("smarthost", {}).get("mode") == "cluster":
+        apply_saved(route=False)

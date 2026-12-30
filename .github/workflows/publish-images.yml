@@ -1,4 +1,4 @@
-name: "Publish images"
+name: "Build and test Inbuxa"
 
 on:
   push:
@@ -14,15 +14,45 @@ jobs:
   publish-images:
     if: github.run_number > 1
     uses: NethServer/ns8-github-actions/.github/workflows/publish-branch.yml@v1
-  module:
+  test-qemu:
     needs: publish-images
-    uses: NethServer/ns8-github-actions/.github/workflows/module-info.yml@v1
+    permissions:
+      contents: write
+      pull-requests: write
+      statuses: write
+    uses: NethServer/ns8-github-actions/.github/workflows/test-module-qemu.yml@v1
+    with:
+      image_name: inbuxa
+      scenarios: '["install"]'
+  scan-inputs:
+    needs: publish-images
+    if: github.ref_name == 'main' || startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-26.04
+    outputs:
+      images: ${{ steps.inspect.outputs.images }}
+    steps:
+      - id: inspect
+        env:
+          OWNER: ${{ github.repository_owner }}
+          ACTOR: ${{ github.actor }}
+          REF_NAME: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          tag="${REF_NAME//\//-}"
+          if [[ "$tag" == main ]]; then
+            tag=latest
+          fi
+          # The reusable module-info workflow assumes the repository name
+          # after ns8-, but this module deliberately publishes as inbuxa.
+          image="ghcr.io/${OWNER,,}/inbuxa:${tag}"
+          printf '%s' "$GH_TOKEN" | podman login ghcr.io --username "$ACTOR" --password-stdin
+          podman pull "$image"
+          upstream=$(podman image inspect "$image" --format '{{index .Config.Labels "org.nethserver.images"}}')
+          images=$(jq -cn --arg image "$image" --arg upstream "$upstream" '[$image, $upstream]')
+          printf 'images=%s\n' "$images" >> "$GITHUB_OUTPUT"
   trivy:
-    needs: module
-
-    # module-info derives the image from the repo name, but the template still
-    # publishes as kickstart: no image found until reponame is renamed.
-    if: ${{ needs.module.outputs.images != '' && (needs.module.outputs.release == 'stable' || needs.module.outputs.release == 'latest' || github.event_name == 'workflow_dispatch') }}
+    needs: scan-inputs
     uses: NethServer/ns8-github-actions/.github/workflows/scan-with-trivy.yml@v1
     with:
-      images: ${{ needs.module.outputs.images }}
+      images: ${{ needs.scan-inputs.outputs.images }}

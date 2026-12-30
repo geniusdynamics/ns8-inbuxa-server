@@ -1,0 +1,10 @@
+[Unit]
+Description=Wait for the original Inbuxa Server to release its host bindings
+
+[Timer]
+OnActiveSec=5s
+OnUnitInactiveSec=10s
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

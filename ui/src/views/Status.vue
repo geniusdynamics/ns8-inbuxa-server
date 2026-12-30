@@ -43,7 +43,7 @@
       <cv-column :md="4" :max="4">
         <NsInfoCard
           light
-          :title="$t('status.kickstart_webapp')"
+          :title="$t('status.inbuxa_webapp')"
           :description="this.host ? this.host : $t('status.not_configured')"
           :icon="Wikis32"
           :loading="loading.getConfiguration"
@@ -54,7 +54,7 @@
         >
           <template slot="content">
             <NsButton
-              v-if="this.host"
+              v-if="adminUrl"
               kind="ghost"
               :icon="Launch20"
               :disabled="loading.getConfiguration"
@@ -317,6 +317,7 @@ export default {
       isRedirectChecked: false,
       redirectTimeout: 0,
       host: "",
+      adminUrl: "",
       status: {
         instance: "",
         services: [],
@@ -385,7 +386,7 @@ export default {
   },
   methods: {
     goToWebapp() {
-      window.open(`https://${this.host}`, "_blank");
+      window.open(this.adminUrl, "_blank", "noopener,noreferrer");
     },
     async getConfiguration() {
       this.loading.getConfiguration = true;
@@ -432,6 +433,7 @@ export default {
     getConfigurationCompleted(taskContext, taskResult) {
       const config = taskResult.output;
       this.host = config.host;
+      this.adminUrl = config.admin_url;
       this.loading.getConfiguration = false;
     },
     async getStatus() {

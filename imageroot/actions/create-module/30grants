@@ -1,0 +1,3 @@
+#!/bin/bash
+set -eu
+redis-exec SADD "${AGENT_ID}/roles/pairing" register-webmail-client get-webmail-client-config >/dev/null

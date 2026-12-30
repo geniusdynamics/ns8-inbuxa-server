@@ -1,0 +1,14 @@
+#!/usr/bin/env python3
+
+import json
+import sys
+
+from inbuxa_ns8 import PENDING_RESTORE, RESTORE_TIMER, SETTINGS, configuration, configure, locked, read_json, systemctl
+from inbuxa_settings import merge
+
+with locked():
+    configure(merge(read_json(SETTINGS, {}), json.load(sys.stdin)))
+    if PENDING_RESTORE.exists():
+        PENDING_RESTORE.unlink()
+        systemctl("disable", "--now", RESTORE_TIMER)
+    json.dump(configuration(), sys.stdout)

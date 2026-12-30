@@ -1,11 +1,12 @@
-#!/bin/bash
+#!/usr/bin/env python3
 
-#
-# Copyright (C) 2022 Nethesis S.r.l.
-# SPDX-License-Identifier: GPL-3.0-or-later
-#
+from inbuxa_ns8 import STATE, UNITS, locked, systemctl, write_private
 
-set -e
-
-echo "Dumping kickstart postgres database"
-podman exec postgresql-app pg_dump -U postgres --format=c  kickstart > kickstart.pg_dump
+with locked():
+    active = systemctl("is-active", "--quiet", UNITS[0], check=False).returncode == 0
+    write_private(STATE / "resume-after-backup", "running" if active else "stopped")
+    try:
+        systemctl("stop", *UNITS)
+    except Exception:
+        (STATE / "resume-after-backup").unlink(missing_ok=True)
+        raise

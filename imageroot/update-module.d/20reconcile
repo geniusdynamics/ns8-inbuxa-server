@@ -1,0 +1,6 @@
+#!/usr/bin/env python3
+
+from inbuxa_ns8 import apply_saved, locked
+
+with locked():
+    apply_saved(route=False)

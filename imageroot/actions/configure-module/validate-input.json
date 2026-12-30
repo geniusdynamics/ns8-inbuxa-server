@@ -1,35 +1,67 @@
 {
-    "$schema": "http://json-schema.org/draft-07/schema#",
-    "title": "Configure kickstart",
-    "$id": "http://nethserver.org/json-schema/task/input/kickstart/configure-module",
-    "description": "Configure kickstart",
-    "examples": [
-        {
-            "host": "kickstart.domain.org",
-            "http2https": true,
-            "lets_encrypt": true
-        }
-    ],
-    "type": "object",
-    "required": [
-        "host"
-    ],
-    "properties": {
-        "host": {
-            "type": "string",
-            "description": "Host name for the application, like 'kickstart.domain.org'",
-            "format": "hostname",
-            "pattern": "\\."
-        },
-        "lets_encrypt": {
-            "type": "boolean",
-            "title": "Let's Encrypt certificate",
-            "description": "Request a valid Let's Encrypt certificate."
-        },
-        "http2https": {
-            "type": "boolean",
-            "title": "HTTP to HTTPS redirection",
-            "description": "Redirect all the HTTP requests to HTTPS"
-        }
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Configure Inbuxa Server",
+  "type": "object",
+  "additionalProperties": false,
+  "definitions": {
+    "name": {"type": "string", "maxLength": 253},
+    "port": {"type": "integer", "minimum": 0, "maximum": 65535}
+  },
+  "properties": {
+    "host": {"$ref": "#/definitions/name"},
+    "mail_domain": {"$ref": "#/definitions/name"},
+    "hostname": {"$ref": "#/definitions/name"},
+    "user_domain": {"$ref": "#/definitions/name"},
+    "http2https": {"type": "boolean"},
+    "lets_encrypt": {"type": "boolean"},
+    "admin_url": {"type": "string", "maxLength": 300},
+    "webmail_url": {"type": "string", "maxLength": 300},
+    "disable_caldav": {"type": "boolean"},
+    "disable_carddav": {"type": "boolean"},
+    "ldap_source": {"enum": ["none", "ns8_account_domain", "external"]},
+    "oidc_source": {"enum": ["none", "ns8_idp", "external"]},
+    "oidc_provider": {"type": "string", "maxLength": 64},
+    "oidc_audience": {"type": "string", "maxLength": 256},
+    "features": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "jmap": {"type": "boolean"},
+        "imap": {"type": "boolean"},
+        "smtp": {"type": "boolean"},
+        "submission": {"type": "boolean"},
+        "pop3": {"type": "boolean"},
+        "sieve": {"type": "boolean"},
+        "caldav": {"type": "boolean"},
+        "carddav": {"type": "boolean"},
+        "webdav": {"type": "boolean"},
+        "cluster_relay": {"type": "boolean"},
+        "ldap_integration": {"type": "boolean"},
+        "oidc_integration": {"type": "boolean"}
+      }
+    },
+    "mail_ports": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "smtp": {"$ref": "#/definitions/port"},
+        "submissions": {"$ref": "#/definitions/port"},
+        "submission": {"$ref": "#/definitions/port"},
+        "imaps": {"$ref": "#/definitions/port"},
+        "pop3s": {"$ref": "#/definitions/port"},
+        "sieve": {"$ref": "#/definitions/port"}
+      }
+    },
+    "smarthost": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {"enum": ["none", "cluster", "manual"]},
+        "host": {"$ref": "#/definitions/name"},
+        "port": {"type": "integer", "minimum": 1, "maximum": 65535},
+        "username": {"type": "string", "maxLength": 256},
+        "tls": {"enum": ["none", "starttls", "implicit"]}
+      }
     }
+  }
 }

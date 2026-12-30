@@ -1,0 +1,24 @@
+[Unit]
+Description=Inbuxa pod
+Wants=inbuxa-server.service
+Before=inbuxa-server.service
+
+[Service]
+Environment=PODMAN_SYSTEMD_UNIT=%n
+EnvironmentFile=%S/state/environment
+EnvironmentFile=%S/state/inbuxa-ports.env
+Type=forking
+PIDFile=%t/inbuxa.pid
+Restart=on-failure
+TimeoutStopSec=70
+ExecStartPre=/bin/rm -f %t/inbuxa.pid %t/inbuxa.pod-id
+ExecStartPre=/usr/bin/podman pod create --replace --name inbuxa \
+    --infra-conmon-pidfile %t/inbuxa.pid --pod-id-file %t/inbuxa.pod-id \
+    --network=${INBUXA_NETWORK} \
+    --sysctl net.ipv4.ip_unprivileged_port_start=0 $INBUXA_PUBLISH
+ExecStart=/usr/bin/podman pod start --pod-id-file %t/inbuxa.pod-id
+ExecStop=/usr/bin/podman pod stop --ignore --pod-id-file %t/inbuxa.pod-id -t 30
+ExecStopPost=/usr/bin/podman pod rm --ignore -f --pod-id-file %t/inbuxa.pod-id
+
+[Install]
+WantedBy=default.target

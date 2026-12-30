@@ -1,172 +1,118 @@
-# ns8-kickstart
+# Inbuxa Server for NethServer 8
 
-This is a template module for [NethServer 8](https://github.com/NethServer/ns8-core).
-To start a new module from it:
+Inbuxa provides mail, calendars, contacts and files through JMAP, DAV and
+optional mail listeners. This rootless module requires NS8 core 3.20.1 or newer
+and runs one pinned Inbuxa container with an embedded RocksDB store.
 
-1. Click on [Use this template](https://github.com/NethServer/ns8-kickstart/generate).
-   Name your repo with `ns8-` prefix (e.g. `ns8-mymodule`). 
-   Do not end your module name with a number, like ~~`ns8-baaad2`~~!
+## Install and configure
 
-1. Clone the repository, enter the cloned directory and
-   [configure your GIT identity](https://git-scm.com/book/en/v2/Getting-Started-First-Time-Git-Setup#_your_identity)
+Install **Inbuxa Server** from the Software Center and open **Settings**.
+Set the public JMAP hostname, primary email domain and SMTP hostname. Point
+public DNS at the node and request a Traefik certificate or install one in
+NS8. Keep browser clients on HTTPS. The first save bootstraps Inbuxa on a
+separate loopback port before publishing the route or mail listeners.
 
-1. Rename some references inside the repo:
-   ```
-   modulename=$(basename $(pwd) | sed 's/^ns8-//') &&
-   git mv imageroot/systemd/user/kickstart.service imageroot/systemd/user/${modulename}.service &&
-   git mv imageroot/systemd/user/kickstart-app.service imageroot/systemd/user/${modulename}-app.service && 
-   git mv tests/kickstart.robot tests/${modulename}.robot &&
-   sed -i "s/kickstart/${modulename}/g" $(find .github/ * -type f) &&
-   git commit -a -m "Repository initialization"
-   ```
+The initial administrator record is in `state/private/admin.json` in the
+module's home. Retrieve it using privileged node access and store it in a
+password manager. Create regular mail accounts and manage mail domains, DKIM,
+spam policy and advanced directories in Inbuxa Admin.
+Before assigning an external directory to the primary domain, provision a
+working administrator sign-in for that directory. Assigning the directory
+changes password authentication for the bootstrap administrator's domain.
 
-1. Edit this `README.md` file, by replacing this section with your module
-   description
+Mail listeners are opt-in. Host port `0` leaves a listener unpublished; an
+override changes the **host** port, not the protocol or the container port.
+SMTP mail delivery uses port 25. Submission uses 465 (implicit TLS) or 587
+(STARTTLS); IMAP and POP3 use implicit TLS. Install a mail TLS certificate
+covering the SMTP hostname before opening these services to clients. The
+Traefik HTTPS certificate is managed independently. Stage mail certificate
+and key files with `inbuxa-stage-secret mail-cert.pem` and
+`inbuxa-stage-secret mail-key.pem`, then save Settings. Repeat on renewal.
+The Traefik certificate action returns the private key through task output,
+so this module does not call it.
 
-1. Adjust `.github/workflows` to your needs. `clean-registry.yml` might
-   need the proper list of image names to work correctly. Unused workflows
-   can be disabled from the GitHub Actions interface.
+For public mail delivery configure MX, PTR, SPF, DKIM and DMARC with your DNS
+provider. To use the server as the NS8 notification smarthost, enable SMTP on
+host port 25 and enable **Accept NS8 cluster notifications**. The module
+limits unauthenticated relay to the cluster subnet and publishes the NS8
+relay service only if an unauthenticated SMTP recipient probe from the
+node's VPN address succeeds. Public SMTP is still available for delivery to
+local domains. Do not expose cluster VPN addresses on public interfaces.
 
-1. Commit and push your local changes
+To set an authenticated manual outbound relay, stage its password locally
+using `inbuxa-stage-secret relay`, then save Settings. Require STARTTLS or
+implicit TLS. Cluster mode uses the existing NS8 smarthost configuration.
 
-## Install
+## Admin and Webmail pairing
 
-Instantiate the module with:
+Set the approved HTTPS Admin and Webmail origins in Server Settings. Inbuxa
+registers the first-party OAuth callbacks at startup (`/oauth/callback` for
+Admin and `/api/auth/callback` for Webmail). Use the public server URL as Admin's
+API base URL.
 
-    add-module ghcr.io/nethserver/kickstart:latest 1
+Configure Webmail with the same confidential client credential as the server.
+Use a password manager or an approved protected file transfer and install the
+same value with the node-local helpers for each module. For example, on the
+server node (the input file must be protected and supplied via stdin):
 
-The output of the command will return the instance name.
-Output example:
-
-    {"module_id": "kickstart1", "image_name": "kickstart", "image_url": "ghcr.io/nethserver/kickstart:latest"}
-
-## Configure
-
-Let's assume that the mattermost instance is named `kickstart1`.
-
-Launch `configure-module`, by setting the following parameters:
-- `host`: a fully qualified domain name for the application
-- `http2https`: enable or disable HTTP to HTTPS redirection (true/false)
-- `lets_encrypt`: enable or disable Let's Encrypt certificate (true/false)
-
-
-Example:
-
-```
-api-cli run configure-module --agent module/kickstart1 --data - <<EOF
-{
-  "host": "kickstart.domain.com",
-  "http2https": true,
-  "lets_encrypt": false
-}
-EOF
+```bash
+runagent -m inbuxa1 inbuxa-stage-secret webmail < /secure/path/webmail-client-secret
 ```
 
-The above command will:
-- start and configure the kickstart instance
-- configure a virtual host for trafik to access the instance
+Save Server Settings to activate the staged credential. This workflow applies
+whether the modules run on the same node or different nodes. No credential
+travels in an NS8 task, Redis service record, or browser form.
 
-## Get the configuration
-You can retrieve the configuration with
+When enabled, `module/<id>/srv/http/jmap` contains `module_id`, `module_uuid`,
+`node`, `mail_hostname`, `mail_domain`, `url` (public origin), `host` (public
+DNS name), `port` (`443` or `80`), `oauth_client_id` (`ihasmail-inbuxa`), and
+`admin_url` (empty if unset). The public origin is the reachable endpoint;
+the backend port is loopback only. Consumers can refresh on `jmap-changed`
+and `mail-settings-changed`.
 
-```
-api-cli run get-configuration --agent module/kickstart1
-```
+`get-webmail-client-config` returns `module_uuid`, `url`, `mail_domain`,
+`admin_url`, `webmail_url`, `oauth_client_id` and
+`has_webmail_client_secret`. The `pairing` role (`inbuxa@any:pairing`) allows
+`register-webmail-client` with `{"webmail_url":"https://…"}`. It confirms the
+origin already approved by the operator and returns the same public metadata.
+It cannot set callbacks, transfer credentials or delegate ownership.
 
-## Uninstall
+## Identity and compatibility
 
-To uninstall the instance:
+Select **NS8 account domain** to bind the module to LDAP through NS8's local
+proxy. Active Directory and RFC2307 mappings are provided. For an NS8 OIDC
+provider, register the client on the provider and enter its audience in
+Server Settings. The NS8 `register-client` action returns its client secret
+in task output, so the server does not invoke it. Inbuxa's OIDC directory
+validates bearer tokens; it does not implement a federated browser sign-in
+redirect. External directories and advanced mappings are managed in Admin.
+Configure one NS8-managed directory for the primary domain.
 
-    remove-module --no-preserve kickstart1
+Inbuxa Webmail cannot connect to an NS6 IMAP/SMTP-only mailbox server. NS6
+can exchange SMTP mail with Inbuxa in the ordinary way; an IMAP client can
+connect to Inbuxa when IMAP over TLS is enabled and it has a supported
+Inbuxa credential, such as an app password. There is no NS6 mailbox
+migration, shared identity, or automatic SOGo/WebTop/Roundcube integration.
+The module does not advertise NS8 IMAP service records or expose master
+credentials. Use the CalDAV/CardDAV overrides when another client stack
+supplies calendars or contacts.
 
-## Update
+## Backup, restore, and removal
 
-To Update the instance:
+Configure an NS8 backup job. The backup stops the pod while copying the two
+volumes, then starts it again. It includes configuration, mail data and
+credentials that must survive a restore, so protect the backup repository.
+Restore keeps the configured host but disables automatic Let's Encrypt
+issuance until DNS is ready. If the bound account domain is unavailable, a
+restore can start with local authentication; reapply settings when the
+domain returns. In a same-node replacement, the restored instance prepares
+its datastore and waits for NS8 to remove the original instance before
+rechecking and reclaiming its hostname and mail ports. Check the restored
+instance's status after the restore task completes. A clone copies server
+data but starts unconfigured: approve
+a new public host, mail ports and OAuth origins before starting it.
 
-    api-cli run update-module --data '{"module_url":"ghcr.io/nethserver/kickstart:latest","instances":["kickstart1"],"force":true}'
-
-## Smarthost setting discovery
-
-Some configuration settings, like the smarthost setup, are not part of the
-`configure-module` action input: they are discovered by looking at some
-Redis keys.  To ensure the module is always up-to-date with the
-centralized [smarthost
-setup](https://nethserver.github.io/ns8-core/core/smarthost/) every time
-kickstart starts, the command `bin/discover-smarthost` runs and refreshes
-the `state/smarthost.env` file with fresh values from Redis.
-
-Furthermore if smarthost setup is changed when kickstart is already
-running, the event handler `events/smarthost-changed/10reload_services`
-restarts the main module service.
-
-See also the `systemd/user/kickstart.service` file.
-
-This setting discovery is just an example to understand how the module is
-expected to work: it can be rewritten or discarded completely.
-
-## Debug
-
-some CLI are needed to debug
-
-- The module runs under an agent that initiate a lot of environment variables (in /home/kickstart1/.config/state), it could be nice to verify them
-on the root terminal
-
-    `runagent -m kickstart1 env`
-
-- you can become runagent for testing scripts and initiate all environment variables
-  
-    `runagent -m kickstart1`
-
- the path become : 
-```
-    echo $PATH
-    /home/kickstart1/.config/bin:/usr/local/agent/pyenv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/usr/
-```
-
-- if you want to debug a container or see environment inside
- `runagent -m kickstart1`
- ```
-podman ps
-CONTAINER ID  IMAGE                                      COMMAND               CREATED        STATUS        PORTS                    NAMES
-d292c6ff28e9  localhost/podman-pause:4.6.1-1702418000                          9 minutes ago  Up 9 minutes  127.0.0.1:20015->80/tcp  80b8de25945f-infra
-d8df02bf6f4a  docker.io/library/postgres:15.5-alpine3.19          --character-set-s...  9 minutes ago  Up 9 minutes  127.0.0.1:20015->80/tcp  postgresql-app
-9e58e5bd676f  docker.io/library/nginx:stable-alpine3.17  nginx -g daemon o...  9 minutes ago  Up 9 minutes  127.0.0.1:20015->80/tcp  kickstart-app
-```
-
-you can see what environment variable is inside the container
-```
-podman exec  kickstart-app env
-TERM=xterm
-container=podman
-NGINX_VERSION=1.24.0
-PKG_RELEASE=1
-NJS_VERSION=0.7.12
-NGINX_IMAGE=docker.io/nginx:stable-alpine3.17
-CONFIG_DATABASE_URI="postgresql://postgres:Nethesis,1234@127.0.0.1:5432/toto"
-PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-HOME=/root
-```
-
-you can run a shell inside the container
-
-```
-podman exec -ti   kickstart-app sh
-/ # 
-```
-## Testing
-
-Test the module using the `test-module.sh` script:
-
-
-    ./test-module.sh <NODE_ADDR> ghcr.io/nethserver/kickstart:latest
-
-The tests are made using [Robot Framework](https://robotframework.org/)
-
-## UI translation
-
-Translated with [Weblate](https://hosted.weblate.org/projects/ns8/).
-
-To setup the translation process:
-
-- add [GitHub Weblate app](https://docs.weblate.org/en/latest/admin/continuous.html#github-setup) to your repository
-- add your repository to [hosted.weblate.org]((https://hosted.weblate.org) or ask a NethServer developer to add it to ns8 Weblate project
+Remove the instance through the Software Center. For diagnostics inspect
+the NS8 Tasks and System Logs pages and the container health endpoints
+`/healthz/live` and `/healthz/ready`. Module administrators can use
+`runagent -m inbuxa1 systemctl --user status inbuxa-server.service`.

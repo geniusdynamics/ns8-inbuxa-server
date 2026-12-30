@@ -1,8 +1,13 @@
-#!/bin/bash
+#!/usr/bin/env python3
 
-#
-# Copyright (C) 2022 Nethesis S.r.l.
-# SPDX-License-Identifier: GPL-3.0-or-later
-#
+import fcntl
 
-rm -vf kickstart.pg_dump
+from inbuxa_ns8 import STATE, UNITS, systemctl
+
+marker = STATE / "resume-after-backup"
+with (STATE / "inbuxa.lock").open("a") as lock:
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    if marker.exists():
+        if marker.read_text() == "running":
+            systemctl("start", *UNITS)
+        marker.unlink()
