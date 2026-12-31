@@ -70,7 +70,7 @@ Back Up Remove And Restore Inbuxa
     Should Not Be Equal    ${module_id}    ${source_module}
     Wait Until Keyword Succeeds    2 min    5 sec    Check Health
     Wait Until Keyword Succeeds    1 min    3 sec    SMTP Port Should Answer
-    Run    curl -fsS -H 'Host: ${TEST_HOST}' http://127.0.0.1/healthz/ready
+    Wait Until Keyword Succeeds    2 min    5 sec    Run    curl -fsS -H 'Host: ${TEST_HOST}' http://127.0.0.1/healthz/ready
     ${old_uuid} =    Run    redis-cli HGET cluster/module_uuid ${source_module}
     Should Be Empty    ${old_uuid}
     ${output} =    Run    api-cli run module/${module_id}/get-configuration --data '{}'
