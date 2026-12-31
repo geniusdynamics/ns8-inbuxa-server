@@ -45,7 +45,7 @@ buildah config --entrypoint=/ \
     --label="org.nethserver.rootfull=0" \
     --label="org.nethserver.min-core=3.20.1" \
     --label="org.nethserver.volumes=inbuxa-config inbuxa-data" \
-    --label="org.nethserver.images=registry.coffeylabs.org/inbuxa/inbuxa-server:27.1-rc.74@sha256:e37e273984cd3ea1c76fa83ca8161a4fb3ca41d30bcfb0eb187fdc77f6fdcbae docker.io/library/postgres:18.3-alpine" \
+    --label="org.nethserver.images=registry.coffeylabs.org/inbuxa/inbuxa-server:27.1-rc.74@sha256:e37e273984cd3ea1c76fa83ca8161a4fb3ca41d30bcfb0eb187fdc77f6fdcbae ghcr.io/cloudnative-pg/postgresql:18.7-minimal-trixie@sha256:f438b123b736732a3632dd6475336f28f5ba6f0ae947f0a857d554b03d4d980d" \
     "${container}"
 # Commit the image
 buildah commit "${container}" "${repobase}/${reponame}"
