@@ -150,7 +150,7 @@ def seed_request(profile, settings, nats, *, certificate=False):
 def query(profile, endpoint, password, sql):
     """Send the password and SQL via stdin; suppress driver diagnostics."""
     host, port = endpoint
-    image = os.environ["POSTGRES_IMAGE"]
+    image = os.environ["POSTGRESQL_IMAGE"]
     result = subprocess.run([
         "podman", "run", "--rm", "--timeout=15", "-i", "--entrypoint=/bin/sh", image,
         "-ec", 'IFS= read -r PGPASSWORD; export PGPASSWORD; exec psql -XAtq -w -v ON_ERROR_STOP=1 "$@"',
