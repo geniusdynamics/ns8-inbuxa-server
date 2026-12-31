@@ -78,6 +78,30 @@ Back Up Remove And Restore Inbuxa
     Should Be Equal    ${config}[mail_domain]    ${TEST_DOMAIN}
     Should Not Be True    $config['lets_encrypt']
 
+Advertise SMTP Relay Only After A Trusted VPN Probe
+    ${vpn} =    Run    redis-cli HGET node/1/vpn ip_address
+    Should Not Be Empty    ${vpn}
+    Run    ip address show to ${vpn} | grep -F '${vpn}/'
+    ${key} =    Set Variable    module/${module_id}/srv/tcp/submission
+    ${exists} =    Run    redis-cli EXISTS ${key}
+    Should Be Equal    ${exists}    0
+    Run    api-cli run module/${module_id}/configure-module --data '{"features":{"smtp":true,"cluster_relay":true},"mail_ports":{"smtp":25}}'
+    ${trusted} =    Probe SMTP Recipient    ${vpn}    ${vpn}
+    Should Be True    $trusted in ("250", "251")
+    ${host} =    Run    redis-cli HGET ${key} host
+    Should Be Equal    ${host}    ${vpn}
+    ${port} =    Run    redis-cli HGET ${key} port
+    Should Be Equal    ${port}    25
+    ${relay_only} =    Run    redis-cli HGET ${key} relay_only
+    Should Be Equal    ${relay_only}    1
+    ${untrusted} =    Probe SMTP Recipient    127.0.0.1    127.0.0.1
+    Should Be Equal    ${untrusted}    550
+    Run    api-cli run module/${module_id}/configure-module --data '{"features":{"cluster_relay":false}}'
+    ${exists} =    Run    redis-cli EXISTS ${key}
+    Should Be Equal    ${exists}    0
+    ${disabled} =    Probe SMTP Recipient    ${vpn}    ${vpn}
+    Should Be Equal    ${disabled}    550
+
 Remove Inbuxa Server
     Run    remove-module --no-preserve ${module_id}
     ${record} =    Run    redis-cli EXISTS module/${module_id}/srv/http/jmap
@@ -101,3 +125,9 @@ Check Health
 
 SMTP Port Should Answer
     Run    python3 -c 'import socket; s = socket.create_connection(("127.0.0.1", 25250), 5); assert s.recv(128).startswith(b"220")'
+
+Probe SMTP Recipient
+    [Arguments]    ${address}    ${source}
+    ${code} =    Run
+    ...    python3 -c 'import smtplib,sys; s=smtplib.SMTP(sys.argv[1],25,"probe.example.net",timeout=20,source_address=(sys.argv[2],0)); s.ehlo(); assert s.mail("")[0]==250; print(s.rcpt("ns8-relay-check@example.net")[0]); s.quit()' ${address} ${source}
+    RETURN    ${code}

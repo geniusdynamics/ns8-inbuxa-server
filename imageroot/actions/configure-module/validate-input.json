@@ -9,6 +9,7 @@
   },
   "properties": {
     "host": {"$ref": "#/definitions/name"},
+    "cluster_role": {"enum": ["all", "front", "mta", "core"]},
     "mail_domain": {"$ref": "#/definitions/name"},
     "hostname": {"$ref": "#/definitions/name"},
     "user_domain": {"$ref": "#/definitions/name"},

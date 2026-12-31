@@ -22,7 +22,7 @@ FEATURES = {
 }
 DEFAULTS = {
     "host": "", "http2https": True, "lets_encrypt": False,
-    "mail_domain": "", "hostname": "", "admin_url": "", "webmail_url": "",
+    "mail_domain": "", "hostname": "", "admin_url": "", "webmail_url": "", "cluster_role": "all",
     "features": FEATURES,
     "mail_ports": {name: definition[-1] for name, definition in LISTENERS.items()},
     "disable_caldav": False, "disable_carddav": False, "ldap_source": "none",

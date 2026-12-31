@@ -7,3 +7,10 @@
 - /state/inbuxa.lock
 - /state/resume-after-backup
 - /state/pending-restore.json
+- /state/cluster-store.json
+- /state/private/pg-password
+- /state/private/nats-password
+- /state/private/s3-access-key
+- /state/private/s3-secret-key
+- /state/private/seed-admin
+- /state/private/cluster-webmail-staged

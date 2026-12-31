@@ -17,6 +17,22 @@
         <cv-form v-if="form" @submit.prevent="save">
           <fieldset :disabled="busy">
             <legend>{{ $t("settings.server") }}</legend>
+            <template v-if="clusterProfileStaged">
+              <p>{{ $t("settings.cluster_profile_note") }}</p>
+              <cv-select
+                v-model="form.cluster_role"
+                :label="$t('settings.cluster_role')"
+                :invalid-message="fieldErrors.cluster_role"
+              >
+                <cv-select-option
+                  v-for="role in ['all', 'front', 'mta', 'core']"
+                  :key="role"
+                  :value="role"
+                >
+                  {{ $t(`settings.cluster_role_${role}`) }}
+                </cv-select-option>
+              </cv-select>
+            </template>
             <NsTextInput
               v-for="field in serverFields"
               :key="field"
@@ -47,18 +63,20 @@
             <legend>{{ $t("settings.protocols") }}</legend>
             <p>{{ $t("settings.legacy_note") }}</p>
             <NsCheckbox
-              v-for="field in featureFields"
+              v-for="field in visibleFeatures"
               :key="field"
               v-model="form.features[field]"
               :label="$t(`settings.${field}`)"
             />
-            <p>{{ $t("settings.dav_note") }}</p>
-            <NsCheckbox
-              v-for="field in ['disable_caldav', 'disable_carddav']"
-              :key="field"
-              v-model="form[field]"
-              :label="$t(`settings.${field}`)"
-            />
+            <template v-if="!clusterProfileStaged">
+              <p>{{ $t("settings.dav_note") }}</p>
+              <NsCheckbox
+                v-for="field in ['disable_caldav', 'disable_carddav']"
+                :key="field"
+                v-model="form[field]"
+                :label="$t(`settings.${field}`)"
+              />
+            </template>
           </fieldset>
           <fieldset :disabled="busy">
             <legend>{{ $t("settings.ports") }}</legend>
@@ -76,7 +94,7 @@
               :invalid-message="fieldErrors[`mail_ports.${name}`]"
             />
           </fieldset>
-          <fieldset :disabled="busy">
+          <fieldset v-if="!clusterProfileStaged" :disabled="busy">
             <legend>{{ $t("settings.directory") }}</legend>
             <p>{{ $t("settings.directory_note") }}</p>
             <cv-select
@@ -127,7 +145,7 @@
               />
             </template>
           </fieldset>
-          <fieldset :disabled="busy">
+          <fieldset v-if="!clusterProfileStaged" :disabled="busy">
             <legend>{{ $t("settings.smarthost") }}</legend>
             <cv-select
               v-model="form.smarthost.mode"
@@ -209,6 +227,7 @@ export default {
     return {
       form: null,
       adminLink: "",
+      clusterProfileStaged: false,
       busy: false,
       error: "",
       fieldErrors: {},
@@ -244,6 +263,14 @@ export default {
   },
   computed: {
     ...mapState(["instanceName", "core", "appName"]),
+    visibleFeatures() {
+      return this.clusterProfileStaged
+        ? this.featureFields.filter(
+            (field) =>
+              !["caldav", "carddav", "webdav", "cluster_relay"].includes(field)
+          )
+        : this.featureFields;
+    },
   },
   created() {
     this.task("get-configuration", {});
@@ -291,6 +318,7 @@ export default {
         finish();
         const {
           configured,
+          cluster_profile_staged: clusterProfileStaged,
           oidc_providers: providers,
           has_smarthost_password: hasRelayPassword,
           has_webmail_client_secret: webmailSecret,
@@ -298,6 +326,7 @@ export default {
           ...form
         } = result.output;
         this.form = form;
+        this.clusterProfileStaged = clusterProfileStaged;
         this.providers = providers;
         this.hasRelayPassword = hasRelayPassword;
         this.hasWebmailSecret = webmailSecret;

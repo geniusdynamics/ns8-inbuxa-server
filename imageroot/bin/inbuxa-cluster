@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+"""Stage a cluster profile or manage the explicit member allowlist locally."""
+
+import argparse
+import json
+import os
+import sys
+from uuid import UUID
+
+import agent
+from inbuxa_cluster import validate_profile
+from inbuxa_cluster_ns8 import PROFILE, prepare_import, prepare_runtime, reconcile_endpoint, set_member
+from inbuxa_jmap import InbuxaError
+from inbuxa_ns8 import ADMIN, CONTAINER, SETTINGS, UNITS, command, locked, systemctl, write_private
+
+
+parser = argparse.ArgumentParser(description=__doc__)
+commands = parser.add_subparsers(dest="command", required=True)
+commands.add_parser("stage")
+commands.add_parser("prestart")
+commands.add_parser("reconcile")
+commands.add_parser("reserve-import")
+commands.add_parser("finish-import")
+for name in ("approve", "remove", "transfer"):
+    commands.add_parser(name).add_argument("module_uuid", type=UUID)
+args = parser.parse_args()
+
+try:
+    if args.command == "prestart":
+        prepare_runtime()
+    else:
+        with locked():
+            if args.command == "stage":
+                if PROFILE.exists() or SETTINGS.exists() or ADMIN.exists() or \
+                        systemctl("is-active", "--quiet", UNITS[0], check=False).returncode == 0:
+                    raise InbuxaError("A cluster profile can only be staged on a fresh instance")
+                if command("podman", "container", "exists", CONTAINER, check=False).returncode == 0:
+                    raise InbuxaError("Remove the previous standalone or maintenance instance before staging")
+                for volume, path in (("inbuxa-config", "/inspect/config.json"), ("inbuxa-data", "/inspect/CURRENT")):
+                    status = command("podman", "volume", "exists", volume, check=False).returncode
+                    if status == 0:
+                        status = command("podman", "run", "--rm", "--user=0", "--entrypoint=/bin/sh",
+                                         f"--volume={volume}:/inspect:ro", os.environ["INBUXA_SERVER_IMAGE"],
+                                         "-ec", 'test ! -e "$1"', "check", path, check=False).returncode
+                        if status:
+                            raise InbuxaError("This instance has, or cannot rule out, existing standalone data")
+                    elif status != 1:
+                        raise InbuxaError("Could not inspect the local Inbuxa volumes")
+                try:
+                    config = validate_profile(json.loads(sys.stdin.read(16_385)))
+                except ValueError:
+                    raise InbuxaError("Invalid cluster profile JSON") from None
+                write_private(PROFILE, json.dumps(config))
+                agent.set_env("INBUXA_DEPLOYMENT", "cluster")
+            elif args.command == "reconcile":
+                reconcile_endpoint()
+            elif args.command in ("reserve-import", "finish-import"):
+                prepare_import(finish=args.command == "finish-import")
+            else:
+                set_member(args.command, str(args.module_uuid))
+except InbuxaError as error:
+    print(error, file=sys.stderr)
+    sys.exit(1)

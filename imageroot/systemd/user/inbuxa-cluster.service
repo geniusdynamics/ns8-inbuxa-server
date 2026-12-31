@@ -1,0 +1,8 @@
+[Unit]
+Description=Refresh the Inbuxa PostgreSQL endpoint
+After=inbuxa-server.service
+
+[Service]
+Type=oneshot
+ExecStart=runagent inbuxa-cluster reconcile
+TimeoutStartSec=300
